@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>实验室工作站实时算力状态</title>
+<style>
+  :root {
+    --bg: #0b1120; --card: #111827; --border: #263248;
+    --text: #f1f5f9; --muted: #94a3b8; --green: #22c55e; --yellow: #f59e0b;
+    --red: #ef4444; --blue: #38bdf8; --purple: #a855f7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; line-height: 1.5; padding: 24px; }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  .hero { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px; margin-bottom: 18px; }
+  .hero.st-FREE { border-color: rgba(34,197,94,.5); background: linear-gradient(120deg, rgba(34,197,94,.12), var(--card)); }
+  .hero.st-SSH_ONLY { border-color: rgba(56,189,248,.5); background: linear-gradient(120deg, rgba(56,189,248,.12), var(--card)); }
+  .hero.st-CONTAINER_GPU { border-color: rgba(245,158,11,.55); background: linear-gradient(120deg, rgba(245,158,11,.14), var(--card)); }
+  .hero.st-HOST_DRAIN, .hero.st-HOST_BUSY { border-color: rgba(239,68,68,.65); background: linear-gradient(120deg, rgba(239,68,68,.16), var(--card)); }
+  .hero-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .hero h1 { font-size: 22px; font-weight: 700; }
+  .hero-detail { margin-top: 8px; font-size: 14px; color: #cbd5e1; }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+  .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .val { font-size: 24px; font-weight: 700; }
+  .sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .bar { height: 8px; background: #1e293b; border-radius: 99px; overflow: hidden; margin-top: 10px; }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width .35s; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
+  .panel h2 { font-size: 15px; font-weight: 700; margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-size: 12px; }
+  tr:last-child td { border-bottom: none; }
+  tr.row-gpu-active { background: linear-gradient(90deg, rgba(245,158,11,.22), rgba(239,68,68,.10)); }
+  tr.row-gpu-active td:first-child { border-left: 4px solid #f59e0b; padding-left: 10px; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; margin-right: 4px; }
+  .p-run { background: rgba(34,197,94,.16); color: #4ade80; }
+  .p-stop { background: rgba(148,163,184,.16); color: #94a3b8; }
+  .p-gpu { background: rgba(239,68,68,.28); color: #fecaca; border: 1px solid rgba(239,68,68,.55); }
+  .p-ssh { background: rgba(56,189,248,.18); color: #7dd3fc; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  .tips { margin-top: 16px; font-size: 12px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="hero" class="hero">
+    <div class="hero-top">
+      <h1 id="statusTitle">⏳ 正在获取工作站状态...</h1>
+      <span class="mono" style="color:var(--muted)" id="wsMeta">-</span>
+    </div>
+    <div id="statusDetail" class="hero-detail"></div>
+    <div class="meta">自动每 3 秒刷新 ｜ 最后更新：<span id="updatedAt">-</span></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label">GPU 显存 (<span id="gpuName">-</span>)</div>
+      <div class="val">剩余 <span id="vramFree">-</span> GB</div>
+      <div class="bar"><div id="vramBar" class="bar-fill" style="width:0%"></div></div>
+      <div class="sub">已用 <b id="vramUsed">-</b> / <b id="vramTotal">-</b> GB（已用 <b id="vramPct">-</b>%）</div>
+    </div>
+    <div class="card">
+      <div class="label">GPU 算力利用率</div>
+      <div class="val"><span id="gpuUtil">-</span> %</div>
+      <div class="bar"><div id="utilBar" class="bar-fill" style="width:0%"></div></div>
+      <div class="sub">温度 <b id="gpuTemp">-</b>°C ｜ 功耗 <b id="gpuPower">-</b> W</div>
+    </div>
+    <div class="card">
+      <div class="label">宿主机运行内存 (RAM)</div>
+      <div class="val">剩余 <span id="ramFree">-</span> GB</div>
+      <div class="bar"><div id="ramBar" class="bar-fill" style="width:0%"></div></div>
+      <div class="sub">总占用 <b id="ramUsed">-</b> / <b id="ramTotal">-</b> GB（单容器上限 16 GB）</div>
+    </div>
+    <div class="card">
+      <div class="label">宿主机 CPU 占用率</div>
+      <div class="val"><span id="cpuPct">-</span> %</div>
+      <div class="bar"><div id="cpuBar" class="bar-fill" style="width:0%"></div></div>
+      <div class="sub">单容器默认上限 8 核（总计 18 线程）</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>👥 当前活跃用户与容器状态</h2>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>成员</th>
+            <th>当前活动</th>
+            <th>SSH 端口</th>
+            <th>CPU / 内存占用</th>
+            <th>个人磁盘配额 (/workspace)</th>
+          </tr>
+        </thead>
+        <tbody id="body">
+          <tr><td colspan="5" style="color:var(--muted);text-align:center;padding:20px;">加载中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tips">
+    💡 写代码/传数据不占显存可随时登录；如显示「服务暂不可用」或其他成员正在运行 GPU 任务，请稍候或私下沟通后再启动训练。
+  </div>
+</div>
+
+<script>
+const ICONS = {
+  FREE: '🟢 ', SSH_ONLY: '🔵 ', CONTAINER_GPU: '🟡 ', HOST_BUSY: '🟠 ', HOST_DRAIN: '🔴 '
+};
+function barColor(p) { return p >= 85 ? '#ef4444' : (p >= 60 ? '#f59e0b' : '#22c55e'); }
+
+function formatContainerTags(c) {
+  let tags = '';
+  if (c.state === 'running') {
+    if (c.using_gpu) {
+      tags += `<span class="pill p-gpu">⚡ GPU 运行中</span>`;
+    } else {
+      tags += `<span class="pill p-run">无卡模式开机</span>`;
+    }
+  } else if (c.state === 'paused') {
+    tags += `<span class="pill p-stop" style="background:rgba(245,158,11,.18);color:#fbbf24;">已暂停冻结</span>`;
+  } else if (c.state === 'exited' || c.state === 'dead') {
+    tags += `<span class="pill p-stop">已关机</span>`;
+  } else if (c.state === 'restarting') {
+    tags += `<span class="pill p-stop">重启中</span>`;
+  } else {
+    tags += `<span class="pill p-stop">未开机</span>`;
+  }
+  if (c.ssh_sessions > 0) {
+    tags += `<span class="pill p-ssh">SSH 在线 ×${c.ssh_sessions}</span>`;
+  }
+  return tags;
+}
+
+async function refresh() {
+  try {
+    const res = await fetch('/api/status');
+    const d = await res.json();
+    if (!d.ready) return;
+
+    const hero = document.getElementById('hero');
+    hero.className = 'hero st-' + d.overall_status;
+    document.getElementById('statusTitle').textContent = (ICONS[d.overall_status] || '') + d.overall_label;
+    document.getElementById('statusDetail').textContent = d.overall_detail || '';
+    document.getElementById('wsMeta').textContent = `${d.workstation_name} · ${d.tailscale_ip || ''}`;
+    document.getElementById('updatedAt').textContent = d.updated_at;
+
+    if (d.gpu && d.gpu.available) {
+      document.getElementById('gpuName').textContent = d.gpu.name;
+      document.getElementById('vramFree').textContent = d.gpu.memory_free_gb;
+      document.getElementById('vramUsed').textContent = d.gpu.memory_used_gb;
+      document.getElementById('vramTotal').textContent = d.gpu.memory_total_gb;
+      document.getElementById('vramPct').textContent = d.gpu.memory_percent;
+      document.getElementById('gpuUtil').textContent = d.gpu.utilization_percent;
+      document.getElementById('gpuTemp').textContent = d.gpu.temperature_c;
+      document.getElementById('gpuPower').textContent = d.gpu.power_w;
+      const vb = document.getElementById('vramBar');
+      vb.style.width = d.gpu.memory_percent + '%';
+      vb.style.background = barColor(d.gpu.memory_percent);
+      const ub = document.getElementById('utilBar');
+      ub.style.width = d.gpu.utilization_percent + '%';
+      ub.style.background = barColor(d.gpu.utilization_percent);
+    }
+
+    if (d.host && d.host.memory) {
+      const m = d.host.memory;
+      document.getElementById('ramFree').textContent = m.free_gb;
+      document.getElementById('ramUsed').textContent = m.used_gb;
+      document.getElementById('ramTotal').textContent = m.total_gb;
+      const rb = document.getElementById('ramBar');
+      rb.style.width = m.percent + '%';
+      rb.style.background = barColor(m.percent);
+      const cp = d.host.cpu_percent ?? 0;
+      document.getElementById('cpuPct').textContent = cp;
+      const cb = document.getElementById('cpuBar');
+      cb.style.width = cp + '%';
+      cb.style.background = barColor(cp);
+    }
+
+    const list = [...(d.containers || [])].sort((a, b) => (b.using_gpu ? 1 : 0) - (a.using_gpu ? 1 : 0));
+    const tbody = document.getElementById('body');
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:20px;">暂无容器</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map(c => {
+      const tags = formatContainerTags(c);
+      const dk = c.disk_total_gb !== null ? `${c.disk_used_gb}G / ${c.disk_total_gb}G (${c.disk_percent}%)` : '-';
+      return `<tr class="${c.using_gpu ? 'row-gpu-active' : ''}">
+        <td><b>${c.user}</b></td>
+        <td>${tags}</td>
+        <td class="mono">${c.ssh_port || '-'}</td>
+        <td class="mono">CPU: ${c.cpu_percent} · RAM: ${c.mem_usage}</td>
+        <td class="mono">${dk}</td>
+      </tr>`;
+    }).join('');
+  } catch (e) {}
+}
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

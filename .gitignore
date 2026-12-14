@@ -1,0 +1,9 @@
+# Runtime state & Python caches
+dashboard/state.json
+dashboard/__pycache__/
+*.pyc
+*.log
+_run-*.ps1
+_admin-*.log
+.DS_Store
+Thumbs.db

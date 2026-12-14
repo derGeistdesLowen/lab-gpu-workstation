@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>工作站算力管理端 (Admin)</title>
+<style>
+  :root {
+    --bg: #0b1120; --card: #111827; --card-alt: #1e293b; --border: #263248;
+    --text: #f1f5f9; --muted: #94a3b8; --green: #22c55e; --yellow: #f59e0b;
+    --red: #ef4444; --blue: #38bdf8; --purple: #a855f7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; line-height: 1.5; padding: 24px; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+  .title-box h1 { font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .title-box .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .b-FREE { background: rgba(34,197,94,.16); color: #4ade80; border: 1px solid rgba(34,197,94,.4); }
+  .b-SSH_ONLY { background: rgba(56,189,248,.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,.4); }
+  .b-CONTAINER_GPU { background: rgba(245,158,11,.16); color: #fbbf24; border: 1px solid rgba(245,158,11,.4); }
+  .b-HOST_BUSY, .b-HOST_DRAIN { background: rgba(239,68,68,.18); color: #f87171; border: 1px solid rgba(239,68,68,.45); }
+  .b-LOADING { background: rgba(148,163,184,.16); color: #cbd5e1; border: 1px solid rgba(148,163,184,.3); }
+
+  .banner { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; }
+  .banner.drain-on { border-color: rgba(239,68,68,.6); background: linear-gradient(90deg, rgba(239,68,68,.14), var(--card)); }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  input, select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px; outline: none; }
+  input:focus { border-color: var(--blue); }
+  button { cursor: pointer; border: none; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 600; transition: .15s; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-red { background: #dc2626; color: #fff; } .btn-red:hover { background: #b91c1c; }
+  .btn-green { background: #16a34a; color: #fff; } .btn-green:hover { background: #15803d; }
+  .btn-amber { background: #d97706; color: #fff; } .btn-amber:hover { background: #b45309; }
+  .btn-blue { background: #0284c7; color: #fff; } .btn-blue:hover { background: #0369a1; }
+  .btn-ghost { background: var(--card-alt); color: var(--text); border: 1px solid var(--border); } .btn-ghost:hover { border-color: var(--blue); }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+  .card-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
+  .card-val { font-size: 24px; font-weight: 700; }
+  .card-sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .bar { height: 8px; background: #1e293b; border-radius: 99px; overflow: hidden; margin-top: 10px; }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width .35s; }
+
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; margin-bottom: 18px; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }
+  .panel-head h2 { font-size: 16px; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  tr:last-child td { border-bottom: none; }
+  tr.row-gpu-active {
+    background: linear-gradient(90deg, rgba(245,158,11,.26), rgba(239,68,68,.14) 65%, rgba(239,68,68,.06));
+    box-shadow: inset 4px 0 0 #f59e0b;
+  }
+  tr.row-gpu-active td { border-bottom-color: rgba(245,158,11,.35); }
+  @keyframes pulseDot { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.85); } }
+  .gpu-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; margin-right: 6px; animation: pulseDot 1.3s infinite; vertical-align: middle; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+  .p-run { background: rgba(34,197,94,.16); color: #4ade80; }
+  .p-pause { background: rgba(245,158,11,.18); color: #fbbf24; }
+  .p-stop { background: rgba(148,163,184,.16); color: #94a3b8; }
+  .p-gpu { background: #dc2626; color: #fff; margin-left: 6px; padding: 3px 9px; box-shadow: 0 0 10px rgba(239,68,68,.45); }
+  .p-ssh { background: rgba(56,189,248,.18); color: #7dd3fc; margin-left: 4px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+
+  .form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  pre.out { background: #020617; border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 12px; font-size: 12px; color: #e2e8f0; white-space: pre-wrap; display: none; }
+  .toast { position: fixed; right: 20px; bottom: 20px; background: #1e293b; border: 1px solid var(--blue); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; display: none; z-index: 99; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="title-box">
+      <h1>🖥️ 工作站算力管理端 <span id="overallBadge" class="badge b-LOADING">加载中...</span></h1>
+      <div class="sub">
+        主机：<span id="wsName">-</span> ｜ Tailscale IP：<span id="tsIp" class="mono">-</span> ｜
+        同学只读页：<a id="statusLink" href="/status" target="_blank" style="color:#38bdf8">/status</a> ｜
+        更新于：<span id="updatedAt">-</span>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="btn-ghost btn-sm" onclick="mountQuotas()">重挂配额盘</button>
+      <button class="btn-amber btn-sm" onclick="batchAction('pause')">一键暂停全部远程容器</button>
+      <button class="btn-red btn-sm" onclick="batchAction('stop')">一键停止全部远程容器</button>
+      <button class="btn-green btn-sm" onclick="batchAction('start')">一键恢复启动全部</button>
+    </div>
+  </header>
+
+  <!-- Host Drain Priority Bar -->
+  <div id="drainBanner" class="banner">
+    <div>
+      <div style="font-weight:700;font-size:15px;" id="drainTitle">宿主机优先权控制（Node Drain）</div>
+      <div style="font-size:13px;color:var(--muted);margin-top:2px;" id="drainDesc">开启后对外状态页和所有 SSH 登录看板将统一显示“服务暂不可用，请联系主机管理员”。</div>
+    </div>
+    <div class="controls">
+      <input id="drainNote" type="text" placeholder="可选备注（留空默认：服务暂不可用，请联系主机管理员）" style="width:310px;" />
+      <button id="drainBtn" class="btn-red" onclick="toggleDrain()">🔴 开启宿主机独占</button>
+    </div>
+  </div>
+
+  <!-- Hardware Cards -->
+  <div class="grid">
+    <div class="card">
+      <div class="card-label">GPU 显存 (<span id="gpuName">-</span>)</div>
+      <div class="card-val"><span id="vramUsed">-</span> / <span id="vramTotal">-</span> GB</div>
+      <div class="bar"><div id="vramBar" class="bar-fill" style="width:0%;background:var(--purple)"></div></div>
+      <div class="card-sub">剩余 <b id="vramFree">-</b> GB（已用 <b id="vramPct">-</b>%）</div>
+    </div>
+    <div class="card">
+      <div class="card-label">GPU 算力利用率</div>
+      <div class="card-val"><span id="gpuUtil">-</span> %</div>
+      <div class="bar"><div id="utilBar" class="bar-fill" style="width:0%;background:var(--yellow)"></div></div>
+      <div class="card-sub">温度 <b id="gpuTemp">-</b>°C ｜ 功耗 <b id="gpuPower">-</b> W</div>
+    </div>
+    <div class="card">
+      <div class="card-label">宿主机运行内存 (RAM)</div>
+      <div class="card-val"><span id="ramUsed">-</span> / <span id="ramTotal">-</span> GB</div>
+      <div class="bar"><div id="ramBar" class="bar-fill" style="width:0%;background:var(--blue)"></div></div>
+      <div class="card-sub">宿主机剩余可用 <b id="ramFree">-</b> GB（WSL2 上限 16 GB）</div>
+    </div>
+    <div class="card">
+      <div class="card-label">宿主机 CPU & 本地硬盘 (C:\)</div>
+      <div class="card-val">CPU <span id="cpuPct">-</span>%</div>
+      <div class="bar"><div id="diskBar" class="bar-fill" style="width:0%;background:var(--green)"></div></div>
+      <div class="card-sub">C 盘已用 <b id="diskUsed">-</b> / <b id="diskTotal">-</b> GB（剩余 <b id="diskFree">-</b> GB）</div>
+    </div>
+  </div>
+
+  <!-- Containers Table -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2>🐳 远程同学容器实时监控</h2>
+      <span style="font-size:12px;color:var(--muted)">每 3 秒自动刷新 · 全自动识别 SSH 在线与 GPU 进程</span>
+    </div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>用户 / 容器</th>
+            <th>状态 & 实时活动</th>
+            <th>SSH / Jupyter 端口</th>
+            <th>CPU / 内存占用</th>
+            <th>硬配额磁盘 (/workspace)</th>
+            <th>管理操作</th>
+          </tr>
+        </thead>
+        <tbody id="containerBody">
+          <tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px;">加载中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Create User Form -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2>➕ 一键开通新同学计算容器（自动分配原生 ext4 硬配额盘）</h2>
+    </div>
+    <div class="form-row">
+      <div class="field">
+        <label>用户名（小写英文/数字）</label>
+        <input id="newName" type="text" placeholder="如 zhangsan" style="width:140px;" />
+      </div>
+      <div class="field">
+        <label>SSH 端口 (2201-2220)</label>
+        <input id="newPort" type="number" min="2201" max="2220" value="2202" style="width:130px;" />
+      </div>
+      <div class="field">
+        <label>磁盘硬上限 (GB)</label>
+        <input id="newDisk" type="number" min="20" max="800" value="200" style="width:110px;" />
+      </div>
+      <div class="field">
+        <label>内存上限</label>
+        <select id="newMem">
+          <option value="16g" selected>16g (推荐)</option>
+          <option value="12g">12g</option>
+          <option value="8g">8g</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>CPU 核数</label>
+        <select id="newCpu">
+          <option value="8" selected>8 核</option>
+          <option value="6">6 核</option>
+          <option value="12">12 核</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>自定义密码（留空自动生成）</label>
+        <input id="newPwd" type="text" placeholder="留空随机强密码" style="width:160px;" />
+      </div>
+      <button id="createBtn" class="btn-blue" onclick="createUser()">创建容器</button>
+    </div>
+    <pre id="createOut" class="out"></pre>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let currentDrain = false;
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 3200);
+}
+
+function barColor(pct) {
+  if (pct >= 85) return '#ef4444';
+  if (pct >= 60) return '#f59e0b';
+  return '#22c55e';
+}
+
+async function fetchStatus() {
+  try {
+    const res = await fetch('/api/status');
+    const d = await res.json();
+    if (!d.ready) return;
+
+    document.getElementById('wsName').textContent = d.workstation_name || '-';
+    document.getElementById('tsIp').textContent = d.tailscale_ip || '未检测';
+    document.getElementById('updatedAt').textContent = d.updated_at || '-';
+    if (d.tailscale_ip) {
+      const a = document.getElementById('statusLink');
+      a.href = `http://${d.tailscale_ip}:8080/status`;
+      a.textContent = `http://${d.tailscale_ip}:8080/status`;
+    }
+
+    const badge = document.getElementById('overallBadge');
+    badge.className = 'badge b-' + d.overall_status;
+    badge.textContent = d.overall_label;
+
+    currentDrain = !!d.host_drain;
+    const banner = document.getElementById('drainBanner');
+    const dBtn = document.getElementById('drainBtn');
+    const dDesc = document.getElementById('drainDesc');
+    if (currentDrain) {
+      banner.classList.add('drain-on');
+      dBtn.className = 'btn-green';
+      dBtn.textContent = '🟢 解除宿主机独占（恢复开放）';
+      dDesc.textContent = '当前对外提示：' + (d.drain_note || '服务暂不可用，请联系主机管理员');
+    } else {
+      banner.classList.remove('drain-on');
+      dBtn.className = 'btn-red';
+      dBtn.textContent = '🔴 开启宿主机独占';
+      dDesc.textContent = d.overall_detail || '开启后对外状态页和所有 SSH 登录看板将统一显示“服务暂不可用，请联系主机管理员”。';
+    }
+
+    if (d.gpu && d.gpu.available) {
+      document.getElementById('gpuName').textContent = d.gpu.name;
+      document.getElementById('vramUsed').textContent = d.gpu.memory_used_gb;
+      document.getElementById('vramTotal').textContent = d.gpu.memory_total_gb;
+      document.getElementById('vramFree').textContent = d.gpu.memory_free_gb;
+      document.getElementById('vramPct').textContent = d.gpu.memory_percent;
+      document.getElementById('gpuUtil').textContent = d.gpu.utilization_percent;
+      document.getElementById('gpuTemp').textContent = d.gpu.temperature_c;
+      document.getElementById('gpuPower').textContent = d.gpu.power_w;
+      const vb = document.getElementById('vramBar');
+      vb.style.width = d.gpu.memory_percent + '%';
+      vb.style.background = barColor(d.gpu.memory_percent);
+      const ub = document.getElementById('utilBar');
+      ub.style.width = d.gpu.utilization_percent + '%';
+      ub.style.background = barColor(d.gpu.utilization_percent);
+    }
+
+    if (d.host && d.host.memory) {
+      const m = d.host.memory;
+      document.getElementById('ramUsed').textContent = m.used_gb;
+      document.getElementById('ramTotal').textContent = m.total_gb;
+      document.getElementById('ramFree').textContent = m.free_gb;
+      const rb = document.getElementById('ramBar');
+      rb.style.width = m.percent + '%';
+      rb.style.background = barColor(m.percent);
+      document.getElementById('cpuPct').textContent = d.host.cpu_percent;
+    }
+
+    if (d.host && d.host.disk) {
+      const dk = d.host.disk;
+      document.getElementById('diskUsed').textContent = dk.used_gb;
+      document.getElementById('diskTotal').textContent = dk.total_gb;
+      document.getElementById('diskFree').textContent = dk.free_gb;
+      const db = document.getElementById('diskBar');
+      db.style.width = dk.percent + '%';
+      db.style.background = barColor(dk.percent);
+    }
+
+    renderContainers(d.containers || []);
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function formatStatusText(raw) {
+  if (!raw) return '';
+  let s = raw
+    .replace(/^Up Less than a second/i, '刚刚启动')
+    .replace(/^Up About a minute/i, '已运行约 1 分钟')
+    .replace(/^Up About an hour/i, '已运行约 1 小时')
+    .replace(/^Up /i, '已运行 ')
+    .replace(/^Exited \(\d+\) /i, '已关机 · ')
+    .replace(/^Created/i, '已创建（未开机）')
+    .replace(/\(Paused\)/i, '（已冻结）')
+    .replace(/seconds?/gi, '秒')
+    .replace(/minutes?/gi, '分钟')
+    .replace(/hours?/gi, '小时')
+    .replace(/days?/gi, '天')
+    .replace(/ago/gi, '前');
+  return s;
+}
+
+function renderContainers(list) {
+  const tbody = document.getElementById('containerBody');
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px;">暂无远程同学容器，可在下方一键创建。</td></tr>';
+    return;
+  }
+  const sorted = [...list].sort((a, b) => (b.using_gpu ? 1 : 0) - (a.using_gpu ? 1 : 0));
+  tbody.innerHTML = sorted.map(c => {
+    let tags = '';
+    if (c.state === 'running') {
+      if (c.using_gpu) {
+        const procs = c.gpu_processes.map(p => p.process).join(',');
+        tags += `<span class="pill p-gpu" style="margin-left:0;">⚡ GPU 运行中 (${procs})</span>`;
+      } else {
+        tags += `<span class="pill p-run">无卡模式开机</span>`;
+      }
+    } else if (c.state === 'paused') {
+      tags += `<span class="pill p-pause">已暂停冻结</span>`;
+    } else if (c.state === 'exited' || c.state === 'dead') {
+      tags += `<span class="pill p-stop">已关机</span>`;
+    } else if (c.state === 'restarting') {
+      tags += `<span class="pill p-pause">重启中</span>`;
+    } else {
+      tags += `<span class="pill p-stop">未开机</span>`;
+    }
+    if (c.ssh_sessions > 0) {
+      tags += `<span class="pill p-ssh">SSH 在线 ×${c.ssh_sessions}</span>`;
+    }
+
+    let diskHtml = '<span style="color:var(--muted)">-</span>';
+    if (c.disk_total_gb !== null) {
+      diskHtml = `<div class="mono">${c.disk_used_gb}G / ${c.disk_total_gb}G (${c.disk_percent}%)</div>
+        <div class="bar" style="height:5px;margin-top:4px;width:130px;"><div class="bar-fill" style="width:${c.disk_percent}%;background:${barColor(c.disk_percent)}"></div></div>`;
+    }
+
+    const acts = [];
+    if (c.state === 'running') {
+      acts.push(`<button class="btn-amber btn-sm" onclick="ctl('${c.name}','pause')">暂停</button>`);
+      acts.push(`<button class="btn-ghost btn-sm" onclick="ctl('${c.name}','stop')">关机</button>`);
+    } else if (c.state === 'paused') {
+      acts.push(`<button class="btn-green btn-sm" onclick="ctl('${c.name}','unpause')">恢复</button>`);
+      acts.push(`<button class="btn-ghost btn-sm" onclick="ctl('${c.name}','stop')">关机</button>`);
+    } else {
+      acts.push(`<button class="btn-green btn-sm" onclick="ctl('${c.name}','start')">开机</button>`);
+    }
+    acts.push(`<button class="btn-red btn-sm" onclick="removeUser('${c.user}')">删除</button>`);
+
+    const userCell = c.using_gpu
+      ? `<div style="font-size:15px;font-weight:700;color:#fde68a;"><span class="gpu-dot"></span>${c.user}</div><div class="mono" style="color:#fca5a5">${c.name} · GPU 占用中</div>`
+      : `<b>${c.user}</b><div class="mono" style="color:var(--muted)">${c.name}</div>`;
+
+    return `<tr class="${c.using_gpu ? 'row-gpu-active' : ''}">
+      <td>${userCell}</td>
+      <td>${tags}<div style="font-size:11px;color:var(--muted);margin-top:3px;">${formatStatusText(c.status_text)}</div></td>
+      <td class="mono">SSH: ${c.ssh_port || '-'}<br/>Jup: ${c.jupyter_port || '-'}</td>
+      <td class="mono">CPU: ${c.cpu_percent}<br/>RAM: ${c.mem_usage}</td>
+      <td>${diskHtml}</td>
+      <td><div style="display:flex;gap:6px;flex-wrap:wrap;">${acts.join('')}</div></td>
+    </tr>`;
+  }).join('');
+}
+
+async function toggleDrain() {
+  const note = document.getElementById('drainNote').value.trim();
+  const res = await fetch('/api/admin/drain', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ enabled: !currentDrain, note })
+  });
+  const d = await res.json();
+  if (d.ok) {
+    showToast(d.host_drain ? '已开启宿主机独占模式 (Drain)' : '已解除宿主机独占模式');
+    fetchStatus();
+  }
+}
+
+async function ctl(name, action) {
+  showToast(`正在对 ${name} 执行 ${action}...`);
+  const res = await fetch('/api/admin/container', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ name, action })
+  });
+  const d = await res.json();
+  showToast(d.ok ? `${name} ${action} 成功` : `失败: ${d.error}`);
+  fetchStatus();
+}
+
+async function batchAction(action) {
+  if (!confirm(`确定对全部远程容器执行 ${action} 吗？`)) return;
+  showToast(`正在批量执行 ${action}...`);
+  const res = await fetch('/api/admin/batch', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ action })
+  });
+  const d = await res.json();
+  showToast(d.ok ? `批量 ${action} 完成` : '执行失败');
+  fetchStatus();
+}
+
+async function createUser() {
+  const btn = document.getElementById('createBtn');
+  const out = document.getElementById('createOut');
+  const payload = {
+    name: document.getElementById('newName').value.trim(),
+    ssh_port: parseInt(document.getElementById('newPort').value, 10),
+    disk_gb: parseInt(document.getElementById('newDisk').value, 10),
+    memory: document.getElementById('newMem').value,
+    cpus: document.getElementById('newCpu').value,
+    password: document.getElementById('newPwd').value.trim(),
+  };
+  if (!payload.name) { alert('请填写用户名'); return; }
+  btn.disabled = true; btn.textContent = '创建中...';
+  out.style.display = 'block'; out.textContent = '正在创建 200GB 原生 ext4 配额盘并启动容器，请稍候...';
+  try {
+    const res = await fetch('/api/admin/create-user', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const d = await res.json();
+    out.textContent = d.ok ? d.output : ('错误: ' + (d.error || d.output));
+    if (d.ok) {
+      showToast('创建成功！连接信息已显示在下方');
+      document.getElementById('newName').value = '';
+      document.getElementById('newPort').value = payload.ssh_port + 1;
+      fetchStatus();
+    }
+  } finally {
+    btn.disabled = false; btn.textContent = '创建容器';
+  }
+}
+
+async function removeUser(user) {
+  if (!confirm(`确定删除容器 lab-${user} 吗？`)) return;
+  const delData = confirm(`是否同时永久删除 ${user} 的 200GB 数据盘？\n点“确定”= 删除数据；点“取消”= 保留数据盘仅删容器。`);
+  showToast(`正在删除 lab-${user}...`);
+  const res = await fetch('/api/admin/remove-user', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ name: user, delete_data: delData })
+  });
+  const d = await res.json();
+  showToast(d.ok ? `已删除 lab-${user}` : `删除失败: ${d.error}`);
+  fetchStatus();
+}
+
+async function mountQuotas() {
+  showToast('正在检查并挂载全部配额盘...');
+  const res = await fetch('/api/admin/mount-quotas', { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' });
+  const d = await res.json();
+  showToast(d.ok ? '配额盘检查挂载完成' : '执行失败: ' + d.error);
+  fetchStatus();
+}
+
+fetchStatus();
+setInterval(fetchStatus, 3000);
+</script>
+</body>
+</html>
